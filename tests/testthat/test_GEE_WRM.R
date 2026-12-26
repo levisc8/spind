@@ -182,5 +182,59 @@ test_that("GEE's alternative corr+error structures work",{
 
 })
 
+test_that("GEE handles non-positive or non-decaying spatial autocorrelation when corstr = 'fixed'", {
+  skip_on_cran()
+  coords <- as.matrix(expand.grid(x = 1:10, y = 1:10))
+  n <- nrow(coords)
+
+  # Case 1: ac01 < 0 and ac05 > 0 (issue #32)
+  set.seed(1)
+  x1 <- rnorm(n)
+  y1 <- rnorm(n)
+  dat1 <- data.frame(y = y1, x1 = x1)
+  expect_warning(
+    m1 <- GEE(y ~ x1, family = "gaussian", data = dat1,
+              coord = coords, corstr = "fixed", plot = FALSE),
+    regexp = "non-positive or non-finite"
+  )
+  m1_ind <- GEE(y ~ x1, family = "gaussian", data = dat1,
+                coord = coords, corstr = "independence", plot = FALSE)
+  expect_is(m1, "GEE")
+  expect_equal(m1$w.ac, c(0, 1))
+  expect_equal(as.vector(m1$b), as.vector(m1_ind$b), tolerance = 1e-7)
+  expect_true(all(is.finite(m1$s.e.)))
+  expect_true(is.finite(m1$QIC))
+
+  # Case 2: ac01 < 0 and ac05 <= 0 (checkerboard negative autocorrelation)
+  set.seed(1)
+  x2 <- rnorm(n)
+  y2 <- (-1)^(coords[, 1] + coords[, 2]) * 2 + x2 + rnorm(n, sd = 0.1)
+  dat2 <- data.frame(y = y2, x1 = x2)
+  expect_warning(
+    m2 <- GEE(y ~ x1, family = "gaussian", data = dat2,
+              coord = coords, corstr = "fixed", plot = FALSE),
+    regexp = "non-positive or non-finite"
+  )
+  expect_is(m2, "GEE")
+  expect_equal(m2$w.ac, c(0, 1))
+  expect_true(all(is.finite(m2$b)))
+  expect_true(all(is.finite(m2$s.e.)))
+
+  # Case 3: 0 < ac01 <= ac05 (non-decaying autocorrelation between lags 1 and 5)
+  set.seed(1)
+  x3 <- rnorm(n)
+  y3 <- cos(2 * pi * coords[, 1] / 2.5) + x3 + rnorm(n, sd = 0.05)
+  dat3 <- data.frame(y = y3, x1 = x3)
+  expect_warning(
+    m3 <- GEE(y ~ x1, family = "gaussian", data = dat3,
+              coord = coords, corstr = "fixed", plot = FALSE),
+    regexp = "not less than lag-1 autocorrelation"
+  )
+  expect_is(m3, "GEE")
+  expect_equal(m3$w.ac[2], 1)
+  expect_true(all(is.finite(m3$b)))
+  expect_true(all(is.finite(m3$s.e.)))
+})
+
 
 

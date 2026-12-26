@@ -216,9 +216,39 @@ GEE <- function(formula,family,data,coord,
   if(corstr == "fixed"){
     ac01 <- acfft(coord, res0, 1, 1.1, dmax = 1)
     ac05 <- acfft(coord, res0, 5, 5.1, dmax = 1)
-    if(ac05 <= 0) v <- 1
-    if(ac05 > 0) v <- log(log(ac05) / log(ac01)) / log(5)
-    alpha <- ac01
+    if(!is.finite(ac01) || ac01 <= 0){
+      warning("Lag-1 autocorrelation of GLM residuals (ac01 = ", round(ac01, 4),
+              ") is non-positive or non-finite; setting alpha = 0 and v = 1 ",
+              "(identity correlation matrix). Consider corstr = 'independence', ",
+              "'exchangeable', or 'quadratic'.",
+              call. = FALSE)
+      alpha <- 0
+      v <- 1
+    } else if(ac01 >= 1){
+      warning("Lag-1 autocorrelation of GLM residuals (ac01 = ", round(ac01, 4),
+              ") is >= 1; clamping alpha = 0.99 and setting v = 1.",
+              call. = FALSE)
+      alpha <- 0.99
+      v <- 1
+    } else {
+      alpha <- ac01
+      if(!is.finite(ac05) || ac05 <= 0){
+        if(!is.finite(ac05)){
+          warning("Lag-5 autocorrelation of GLM residuals (ac05) is non-finite; ",
+                  "setting v = 1.",
+                  call. = FALSE)
+        }
+        v <- 1
+      } else if(ac05 >= alpha){
+        warning("Lag-5 autocorrelation of GLM residuals (ac05 = ", round(ac05, 4),
+                ") is not less than lag-1 autocorrelation (ac01 = ",
+                round(alpha, 4), "); setting v = 1.",
+                call. = FALSE)
+        v <- 1
+      } else {
+        v <- log(log(ac05) / log(alpha)) / log(5)
+      }
+    }
     para0 <- paste("n", nn,sep = "=")
     para1 <- paste(", alpha", round(alpha, 3), sep = "=")
     para2 <- paste(", v", round(v, 3), sep = "=")
